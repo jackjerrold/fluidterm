@@ -104,6 +104,7 @@ pub struct Fluid {
     life: Vec<f32>,
     cdf: Vec<f32>,
     counts: Vec<f32>,
+    fbuf: Vec<[f32; 3]>,
     pub t: f32,
     pub palette: Palette,
     rng: Rng,
@@ -130,6 +131,7 @@ impl Fluid {
             life,
             cdf: Vec::new(),
             counts: z(),
+            fbuf: Vec::new(),
             t: 0.0,
             palette: Palette::Rainbow,
             rng,
@@ -345,12 +347,11 @@ impl Fluid {
     }
 
     // ----------------------------------------------------------------- image
-    /// Fill `out` (w*h pixels) with RGB, quantised to 5 bits/channel so
-    /// neighbouring equal colours let the renderer skip escape codes.
-    pub fn image(&mut self, mode: Mode, out: &mut Vec<[u8; 3]>) {
+    /// Compute float RGB for every sim pixel into `self.fbuf` (and particle counts).
+    fn fill(&mut self, mode: Mode) {
         let (w, h) = (self.w, self.h);
-        out.clear();
-        out.resize(w * h, [0; 3]);
+        self.fbuf.clear();
+        self.fbuf.resize(w * h, [0.0; 3]);
         if mode != Mode::Ink {
             self.counts.iter_mut().for_each(|c| *c = 0.0);
             for n in 0..self.px.len() {
@@ -380,7 +381,64 @@ impl Fluid {
                     c[2] += (1.0 - 0.45 * s) * cnt;
                 }
             }
-            out[k] = [q8(c[0]), q8(c[1]), q8(c[2])];
+            self.fbuf[k] = c;
+        }
+    }
+
+    /// Half-block style: w*h pixels, quantised to 5 bits/channel so
+    /// neighbouring equal colours let the renderer skip escape codes.
+    pub fn image(&mut self, mode: Mode, out: &mut Vec<[u8; 3]>) {
+        self.fill(mode);
+        out.clear();
+        out.extend(self.fbuf.iter().map(|c| [q8(c[0]), q8(c[1]), q8(c[2])]));
+    }
+
+    /// ASCII style: one glyph per terminal cell (two sim pixels tall).
+    /// Dye density picks a character from a ramp; particles become small
+    /// strokes (- / | \\) pointing along the flow.
+    pub fn ascii(&mut self, mode: Mode, out: &mut Vec<(char, [u8; 3])>) {
+        const RAMP: &[u8] = b" .:-=+*#%@";
+        self.fill(mode);
+        let (w, rows) = (self.w, self.h / 2);
+        out.clear();
+        for r in 0..rows {
+            for x in 0..w {
+                let (k0, k1) = ((2 * r) * w + x, (2 * r + 1) * w + x);
+                let c = [
+                    (self.fbuf[k0][0] + self.fbuf[k1][0]) * 0.5,
+                    (self.fbuf[k0][1] + self.fbuf[k1][1]) * 0.5,
+                    (self.fbuf[k0][2] + self.fbuf[k1][2]) * 0.5,
+                ];
+                let lum = c[0].max(c[1]).max(c[2]).min(1.0);
+                let has_particle = mode != Mode::Ink && (self.counts[k0] + self.counts[k1]) > 0.0;
+                let ch = if has_particle {
+                    let (u, v) = (self.q[0][k0] + self.q[0][k1], (self.q[1][k0] + self.q[1][k1]) * 0.5);
+                    if u * u + v * v < 0.05 {
+                        '.'
+                    } else {
+                        // terminal cells are ~2x taller than wide: squash v
+                        let a = (v * 0.5).atan2(u).rem_euclid(std::f32::consts::PI);
+                        match ((a / std::f32::consts::PI * 8.0 + 0.5) as i32) % 8 {
+                            0 | 7 => '-',
+                            1 | 2 => '\\',
+                            3 | 4 | 5 => '|',
+                            _ => '/',
+                        }
+                    }
+                } else if mode == Mode::Particles || lum < 0.07 {
+                    ' '
+                } else {
+                    RAMP[((lum.powf(0.6) * (RAMP.len() - 1) as f32) as usize).min(RAMP.len() - 1)] as char
+                };
+                let color = if ch == ' ' || lum < 0.01 {
+                    [0, 0, 0]
+                } else {
+                    // keep the hue, push brightness up so thin characters stay readable
+                    let k = (0.8 + 0.2 * lum) / lum.max(1e-3);
+                    [q8(c[0] * k), q8(c[1] * k), q8(c[2] * k)]
+                };
+                out.push((ch, color));
+            }
         }
     }
 }

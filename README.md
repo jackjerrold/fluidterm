@@ -29,13 +29,14 @@ Press **q** to quit.
 |---|---|
 | click + drag | stir the fluid and paint ink |
 | `space` | cycle ink / particles / both |
+| `s` | switch between half-block pixels and ASCII characters |
 | `p` | change palette: rainbow, fire, ocean, neon |
 | `b` | random burst |
 | `d` | toggle the self-driving jets |
 | `r` | reset |
 | `q` | quit |
 
-Options: `--mode ink|particles|both`, `--palette rainbow|fire|ocean|neon`, `--fps N`,
+Options: `--style blocks|ascii`, `--mode ink|particles|both`, `--palette rainbow|fire|ocean|neon`, `--fps N`,
 `--particles N`, `--no-demo`, `--help`.
 
 Needs a truecolor terminal (kitty, WezTerm, iTerm2, Alacritty, GNOME Terminal, Windows
@@ -52,7 +53,8 @@ Each frame is one step of Jos Stam's [stable fluids](https://www.dgp.toronto.edu
 4. pressure projection with Jacobi iterations, making the flow incompressible
 
 The grid is rendered at 2x vertical resolution with `▀` half-block characters (foreground
-= top pixel, background = bottom pixel) in 24-bit color. Thousands of passive particles are
+= top pixel, background = bottom pixel) in 24-bit color. In ASCII style each cell picks a character from a density ramp (` .:-=+*#%@`) and keeps the dye's
+colour; particles become little strokes (`- / | \`) pointing along the flow. Thousands of passive particles are
 carried along by the velocity field. Pure Rust, one dependency (`crossterm`), ~600 lines;
 the solver takes ~1.5 ms per frame on a 200x100 grid.
 

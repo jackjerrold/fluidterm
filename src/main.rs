@@ -10,13 +10,14 @@ use sim::{Fluid, Mode, Palette};
 use std::io::{self, IsTerminal, Write};
 use std::time::{Duration, Instant};
 
-const HELP: &str = " space:mode  p:palette  b:burst  r:reset  d:demo on/off  click+drag:stir  q:quit ";
+const HELP: &str = " space:mode  s:style  p:palette  b:burst  r:reset  d:demo on/off  click+drag:stir  q:quit ";
 const USAGE: &str = "fluidterm - real-time fluid simulation in your terminal
 
 USAGE: fluidterm [OPTIONS]
 
 OPTIONS:
   --mode <ink|particles|both>          starting view (default: both)
+  --style <blocks|ascii>               half-block pixels or ASCII characters (default: blocks)
   --palette <rainbow|fire|ocean|neon>  colours (default: rainbow)
   --fps <N>                            frame cap (default: 30)
   --particles <N>                      particle count (default: scales with window)
@@ -24,10 +25,11 @@ OPTIONS:
   -h, --help                           show this help
   -V, --version                        show version
 
-KEYS: space mode | p palette | b burst | d toggle jets | r reset | q quit
+KEYS: space mode | s style | p palette | b burst | d toggle jets | r reset | q quit
 MOUSE: click + drag to stir";
 
 struct Args {
+    ascii: bool,
     mode: Mode,
     palette: Palette,
     fps: u32,
@@ -36,7 +38,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { mode: Mode::Both, palette: Palette::Rainbow, fps: 30, particles: 0, demo: true };
+    let mut a = Args { ascii: false, mode: Mode::Both, palette: Palette::Rainbow, fps: 30, particles: 0, demo: true };
     let mut it = std::env::args().skip(1);
     let die = |msg: String| -> ! {
         eprintln!("fluidterm: {msg}\n\n{USAGE}");
@@ -57,6 +59,13 @@ fn parse_args() -> Args {
             "--mode" => {
                 let v = val("--mode");
                 a.mode = *Mode::ALL.iter().find(|m| m.name() == v).unwrap_or_else(|| die(format!("unknown mode '{v}'")));
+            }
+            "--style" => {
+                a.ascii = match val("--style").as_str() {
+                    "blocks" => false,
+                    "ascii" => true,
+                    v => die(format!("unknown style '{v}'")),
+                }
             }
             "--palette" => {
                 let v = val("--palette");
@@ -98,6 +107,23 @@ fn push_color(s: &mut Vec<u8>, bg: bool, c: [u8; 3]) {
     s.push(b';');
     push_u8(s, c[2]);
     s.push(b'm');
+}
+
+/// One glyph per cell, black background.
+fn encode_ascii(buf: &mut Vec<u8>, cells: &[(char, [u8; 3])], w: usize, rows: usize) {
+    buf.extend_from_slice(b"\x1b[49m");
+    for r in 0..rows {
+        buf.extend_from_slice(format!("\x1b[{};1H", r + 1).as_bytes());
+        let mut pf: Option<[u8; 3]> = None;
+        for &(ch, col) in &cells[r * w..(r + 1) * w] {
+            if ch != ' ' && pf != Some(col) {
+                push_color(buf, false, col);
+                pf = Some(col);
+            }
+            let mut tmp = [0u8; 4];
+            buf.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
+        }
+    }
 }
 
 /// Pixel rows come in pairs: '▀' with fg = top pixel, bg = bottom pixel.
@@ -142,6 +168,8 @@ fn main() -> io::Result<()> {
 fn run(args: &Args, out: &mut io::Stdout) -> io::Result<()> {
     let mut mode_i = Mode::ALL.iter().position(|&m| m == args.mode).unwrap();
     let mut demo = args.demo;
+    let mut ascii = args.ascii;
+    let mut cells = Vec::new();
     let mut hud_until = Instant::now() + Duration::from_secs(6);
     let mut size = (0u16, 0u16);
     let mut fluid = new_fluid(1, 1, args);
@@ -170,6 +198,10 @@ fn run(args: &Args, out: &mut io::Stdout) -> io::Result<()> {
                         KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return Ok(()),
                         KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Esc => return Ok(()),
                         KeyCode::Char(' ') => mode_i = (mode_i + 1) % Mode::ALL.len(),
+                        KeyCode::Char('s') | KeyCode::Char('S') => {
+                            ascii = !ascii;
+                            out.write_all(b"\x1b[0m\x1b[2J")?;
+                        }
                         KeyCode::Char('p') | KeyCode::Char('P') => fluid.palette = fluid.palette.next(),
                         KeyCode::Char('b') | KeyCode::Char('B') => {
                             let (w, h) = (fluid.w as f32, fluid.h as f32);
@@ -211,15 +243,20 @@ fn run(args: &Args, out: &mut io::Stdout) -> io::Result<()> {
 
         // ---- sim + draw
         fluid.step(demo);
-        fluid.image(Mode::ALL[mode_i], &mut img);
         buf.clear();
-        encode(&mut buf, &img, fluid.w, rows as usize);
+        if ascii {
+            fluid.ascii(Mode::ALL[mode_i], &mut cells);
+            encode_ascii(&mut buf, &cells, fluid.w, rows as usize);
+        } else {
+            fluid.image(Mode::ALL[mode_i], &mut img);
+            encode(&mut buf, &img, fluid.w, rows as usize);
+        }
 
         let now = Instant::now();
         fps = 0.9 * fps + 0.1 / (now - t_prev).as_secs_f32().max(1e-4);
         t_prev = now;
         let status = if now > hud_until {
-            format!(" fluidterm  {} · {} · {:4.0} fps ", Mode::ALL[mode_i].name(), fluid.palette.name(), fps)
+            format!(" fluidterm  {} · {} · {} · {:4.0} fps ", if ascii { "ascii" } else { "blocks" }, Mode::ALL[mode_i].name(), fluid.palette.name(), fps)
         } else {
             HELP.to_string()
         };
