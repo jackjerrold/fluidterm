@@ -9,17 +9,17 @@ Pick whichever you have. Each is one command, nothing to configure.
 
 **With [uv](https://docs.astral.sh/uv/) (fastest):**
 ```bash
-uvx --from git+https://github.com/YOUR_USERNAME/fluidterm fluidterm
+uvx --from git+https://github.com/jackjerrold/fluidterm fluidterm
 ```
 
 **With pip:**
 ```bash
-pip install git+https://github.com/YOUR_USERNAME/fluidterm && fluidterm
+pip install git+https://github.com/jackjerrold/fluidterm && fluidterm
 ```
 
 **With pipx:**
 ```bash
-pipx run --spec git+https://github.com/YOUR_USERNAME/fluidterm fluidterm
+pipx run --spec git+https://github.com/jackjerrold/fluidterm fluidterm
 ```
 
 Only needs Python 3.8+ (numpy is installed automatically). Works on Linux and macOS;
