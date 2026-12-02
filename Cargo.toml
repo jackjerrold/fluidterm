@@ -1,0 +1,18 @@
+[package]
+name = "fluidterm"
+version = "0.1.0"
+edition = "2021"
+description = "Real-time fluid & particle simulation in your terminal."
+license = "MIT"
+readme = "README.md"
+keywords = ["fluid", "simulation", "terminal", "tui", "particles"]
+categories = ["command-line-utilities", "simulation"]
+
+[dependencies]
+crossterm = "0.29"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

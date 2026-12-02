@@ -5,25 +5,21 @@
 
 ## Run it
 
-Pick whichever you have. Each is one command, nothing to configure.
-
-**With [uv](https://docs.astral.sh/uv/) (fastest):**
+**Prebuilt binary (Linux / macOS), no Rust needed:**
 ```bash
-uvx --from git+https://github.com/jackjerrold/fluidterm fluidterm
+curl -fsSL https://raw.githubusercontent.com/jackjerrold/fluidterm/main/install.sh | sh
+fluidterm
 ```
 
-**With pip:**
+**With Rust / cargo (any OS):**
 ```bash
-pip install git+https://github.com/jackjerrold/fluidterm && fluidterm
+cargo install --git https://github.com/jackjerrold/fluidterm
+fluidterm
 ```
 
-**With pipx:**
-```bash
-pipx run --spec git+https://github.com/jackjerrold/fluidterm fluidterm
-```
-
-Only needs Python 3.8+ (numpy is installed automatically). Works on Linux and macOS;
-on Windows use WSL or a recent Windows Terminal with WSL.
+**Windows:** download `fluidterm-x86_64-pc-windows-msvc.zip` from the
+[latest release](https://github.com/jackjerrold/fluidterm/releases/latest), unzip, and run
+`fluidterm.exe` in Windows Terminal.
 
 Press **q** to quit.
 
@@ -40,7 +36,7 @@ Press **q** to quit.
 | `q` | quit |
 
 Options: `--mode ink|particles|both`, `--palette rainbow|fire|ocean|neon`, `--fps N`,
-`--particles N`, `--no-demo`.
+`--particles N`, `--no-demo`, `--help`.
 
 Needs a truecolor terminal (kitty, WezTerm, iTerm2, Alacritty, GNOME Terminal, Windows
 Terminal, VS Code terminal, ...). Mouse stirring needs SGR mouse support, which all of those have.
@@ -57,7 +53,8 @@ Each frame is one step of Jos Stam's [stable fluids](https://www.dgp.toronto.edu
 
 The grid is rendered at 2x vertical resolution with `▀` half-block characters (foreground
 = top pixel, background = bottom pixel) in 24-bit color. Thousands of passive particles are
-carried along by the velocity field. The whole thing is ~300 lines of Python + numpy.
+carried along by the velocity field. Pure Rust, one dependency (`crossterm`), ~600 lines;
+the solver takes ~1.5 ms per frame on a 200x100 grid.
 
 ## License
 
